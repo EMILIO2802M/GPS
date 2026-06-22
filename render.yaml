@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: gps-automatasii
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:aplicacion --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120
+    envVars:
+      - key: AIzaSyBI7-JK1Ll0OQGwG7n0tTdkQAYRDN4f094
+        sync: false

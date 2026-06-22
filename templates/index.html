@@ -1,0 +1,695 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark">
+    <title>GPS - Rutas seguras</title>
+
+    <style>
+        :root {
+            --fondo: #070b14;
+            --panel: rgba(12, 18, 30, .96);
+            --campo: #151d2d;
+            --tarjeta: #111827;
+            --texto: #f8fafc;
+            --muted: #94a3b8;
+            --borde: rgba(148, 163, 184, .2);
+            --primario: #8b5cf6;
+            --primario-oscuro: #6d28d9;
+            --secundario: #22d3ee;
+            --peligro: #f43f5e;
+            --exito: #34d399;
+            --advertencia: #fbbf24;
+            --sombra: 0 25px 70px rgba(0, 0, 0, .55);
+        }
+
+        * { box-sizing: border-box; }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            margin: 0;
+            font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+            color: var(--texto);
+            background: var(--fondo);
+        }
+
+        body { overflow: hidden; }
+
+        button, input, select, textarea { font: inherit; }
+        button { cursor: pointer; }
+
+        #mapa {
+            width: 100vw;
+            height: 100vh;
+            background: #0b1020;
+            filter: brightness(.8) saturate(.75);
+        }
+
+        .panel {
+            position: fixed;
+            top: 50%;
+            left: 22px;
+            z-index: 10;
+            width: min(420px, calc(100vw - 44px));
+            max-height: calc(100vh - 44px);
+            padding: 20px;
+            overflow-y: auto;
+            border: 1px solid var(--borde);
+            border-radius: 26px;
+            background: linear-gradient(145deg, rgba(17, 24, 39, .98), rgba(7, 11, 20, .96));
+            box-shadow: var(--sombra);
+            backdrop-filter: blur(20px);
+            transform: translateY(-50%);
+            transition: .25s ease;
+            scrollbar-width: thin;
+            scrollbar-color: var(--primario) transparent;
+        }
+
+        .panel.closed {
+            opacity: 0;
+            pointer-events: none;
+            transform: translate(-115%, -50%) scale(.96);
+        }
+
+        .panel-header,
+        .dialog-header,
+        .results-title,
+        .dialog-actions {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .panel-header {
+            padding-bottom: 16px;
+            border-bottom: 1px solid var(--borde);
+        }
+
+        .panel-header h1,
+        .dialog-header h2,
+        .results-title h2 {
+            margin: 0;
+        }
+
+        .panel-header h1 {
+            font-size: 1.45rem;
+            letter-spacing: -.03em;
+        }
+
+        .eyebrow {
+            margin: 0 0 4px;
+            color: var(--secundario);
+            font-size: .68rem;
+            font-weight: 900;
+            letter-spacing: .16em;
+        }
+
+        .icon-button,
+        .clear-button,
+        .floating-menu {
+            display: grid;
+            place-items: center;
+            border: 0;
+        }
+
+        .icon-button {
+            width: 39px;
+            height: 39px;
+            border: 1px solid var(--borde);
+            border-radius: 13px;
+            color: #c4b5fd;
+            background: rgba(139, 92, 246, .14);
+        }
+
+        .floating-menu {
+            position: fixed;
+            top: 22px;
+            left: 22px;
+            z-index: 12;
+            width: 52px;
+            height: 52px;
+            border-radius: 17px;
+            color: white;
+            background: linear-gradient(135deg, var(--primario), #4f46e5);
+            box-shadow: var(--sombra);
+            font-size: 1.3rem;
+        }
+
+        .form-section { margin-top: 18px; }
+
+        label {
+            display: block;
+            margin: 12px 0 6px;
+            color: #cbd5e1;
+            font-size: .78rem;
+            font-weight: 800;
+        }
+
+        .input-row {
+            display: grid;
+            grid-template-columns: auto 1fr auto;
+            align-items: center;
+            gap: 9px;
+            min-height: 50px;
+            padding: 5px 8px;
+            border: 1px solid var(--borde);
+            border-radius: 15px;
+            background: var(--campo);
+        }
+
+        .input-row:focus-within {
+            border-color: rgba(139, 92, 246, .75);
+            box-shadow: 0 0 0 4px rgba(139, 92, 246, .12);
+        }
+
+        .point {
+            width: 32px;
+            height: 32px;
+            display: grid;
+            place-items: center;
+            border-radius: 10px;
+            color: white;
+            font-size: .78rem;
+            font-weight: 900;
+        }
+
+        .point-a { background: linear-gradient(135deg, var(--primario), var(--primario-oscuro)); }
+        .point-b { background: linear-gradient(135deg, var(--secundario), #0891b2); }
+
+        input,
+        select,
+        textarea {
+            width: 100%;
+            padding: 11px 12px;
+            border: 1px solid var(--borde);
+            border-radius: 13px;
+            outline: none;
+            color: var(--texto);
+            background: var(--campo);
+        }
+
+        input::placeholder,
+        textarea::placeholder { color: #64748b; }
+
+        select { color-scheme: dark; }
+
+        input:focus,
+        select:focus,
+        textarea:focus {
+            border-color: rgba(139, 92, 246, .75);
+            box-shadow: 0 0 0 4px rgba(139, 92, 246, .12);
+        }
+
+        .input-row input {
+            padding: 8px 2px;
+            border: 0;
+            background: transparent;
+            box-shadow: none;
+        }
+
+        .clear-button {
+            width: 31px;
+            height: 31px;
+            border-radius: 10px;
+            color: var(--muted);
+            background: transparent;
+            font-size: 1.25rem;
+        }
+
+        .clear-button:hover {
+            color: white;
+            background: rgba(244, 63, 94, .15);
+        }
+
+        .two-columns {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 11px;
+        }
+
+        .button-row,
+        .zones-toolbar {
+            display: flex;
+            gap: 9px;
+            margin-top: 15px;
+        }
+
+        .zones-toolbar {
+            padding-top: 15px;
+            border-top: 1px solid var(--borde);
+        }
+
+        .primary-button,
+        .secondary-button,
+        .danger-button,
+        .danger-light-button {
+            min-height: 42px;
+            padding: 0 15px;
+            border: 1px solid transparent;
+            border-radius: 13px;
+            font-size: .82rem;
+            font-weight: 850;
+            transition: .15s ease;
+        }
+
+        .primary-button:hover,
+        .secondary-button:hover,
+        .danger-button:hover,
+        .danger-light-button:hover {
+            transform: translateY(-2px);
+        }
+
+        button:disabled {
+            opacity: .5;
+            cursor: not-allowed;
+            transform: none !important;
+        }
+
+        .primary-button {
+            color: white;
+            background: linear-gradient(135deg, var(--primario), #4f46e5);
+            box-shadow: 0 10px 22px rgba(124, 58, 237, .25);
+        }
+
+        .secondary-button {
+            color: #dbeafe;
+            border-color: var(--borde);
+            background: #1e293b;
+        }
+
+        .danger-button {
+            color: white;
+            background: linear-gradient(135deg, var(--peligro), #e11d48);
+        }
+
+        .danger-light-button {
+            color: #fda4af;
+            border-color: rgba(244, 63, 94, .25);
+            background: rgba(244, 63, 94, .14);
+        }
+
+        .danger-light-button.active {
+            color: white;
+            background: var(--peligro);
+        }
+
+        #botonCalcular { flex: 1; }
+
+        .map-help,
+        .small-text,
+        .route-description {
+            color: var(--muted);
+            line-height: 1.5;
+        }
+
+        .map-help,
+        .small-text { font-size: .75rem; }
+
+        .map-help { margin: 11px 2px 0; }
+
+        .message {
+            margin-top: 14px;
+            padding: 12px 13px;
+            border: 1px solid rgba(34, 211, 238, .25);
+            border-radius: 13px;
+            color: #a5f3fc;
+            background: rgba(34, 211, 238, .12);
+            font-size: .82rem;
+        }
+
+        .message.error {
+            color: #fda4af;
+            border-color: rgba(244, 63, 94, .25);
+            background: rgba(244, 63, 94, .13);
+        }
+
+        .message.success {
+            color: #a7f3d0;
+            border-color: rgba(52, 211, 153, .25);
+            background: rgba(52, 211, 153, .13);
+        }
+
+        .results {
+            margin-top: 17px;
+            padding-top: 16px;
+            border-top: 1px solid var(--borde);
+        }
+
+        .results-title h2 { font-size: 1rem; }
+
+        .warning-badge {
+            padding: 5px 9px;
+            border: 1px solid rgba(251, 191, 36, .25);
+            border-radius: 999px;
+            color: #fde68a;
+            background: rgba(251, 191, 36, .12);
+            font-size: .68rem;
+            font-weight: 900;
+        }
+
+        .metric-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 8px;
+            margin-top: 12px;
+        }
+
+        .metric {
+            min-width: 0;
+            padding: 11px;
+            border: 1px solid var(--borde);
+            border-radius: 14px;
+            background: linear-gradient(145deg, #1e293b, #111827);
+        }
+
+        .metric span,
+        .metric strong { display: block; }
+
+        .metric span {
+            margin-bottom: 5px;
+            color: var(--muted);
+            font-size: .66rem;
+        }
+
+        .metric strong {
+            overflow: hidden;
+            color: white;
+            font-size: .94rem;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .metric.total {
+            border-color: rgba(139, 92, 246, .5);
+            background: linear-gradient(135deg, var(--primario), #4f46e5);
+        }
+
+        .metric.total span { color: #ddd6fe; }
+
+        .route-description {
+            margin: 13px 1px 4px;
+            font-size: .82rem;
+        }
+
+        .result-block {
+            margin-top: 13px;
+            padding: 13px;
+            border: 1px solid var(--borde);
+            border-radius: 15px;
+            background: rgba(15, 23, 42, .8);
+        }
+
+        .result-block h3 {
+            margin: 0 0 9px;
+            font-size: .86rem;
+        }
+
+        .result-block ul {
+            margin: 0;
+            padding-left: 19px;
+        }
+
+        .result-block li {
+            margin: 5px 0;
+            color: #aebbd0;
+            font-size: .78rem;
+        }
+
+        .tolls-list {
+            display: grid;
+            gap: 8px;
+        }
+
+        .toll-item {
+            padding: 10px;
+            border: 1px solid var(--borde);
+            border-radius: 11px;
+            background: #1e293b;
+        }
+
+        .toll-item strong,
+        .toll-item span { display: block; }
+
+        .toll-item span {
+            margin-top: 3px;
+            color: var(--muted);
+            font-size: .72rem;
+        }
+
+        .zone-dialog {
+            width: min(570px, calc(100vw - 28px));
+            max-height: calc(100vh - 28px);
+            padding: 0;
+            overflow-y: auto;
+            border: 1px solid var(--borde);
+            border-radius: 24px;
+            color: var(--texto);
+            background: linear-gradient(145deg, #111827, #070b14);
+            box-shadow: var(--sombra);
+        }
+
+        .zone-dialog::backdrop {
+            background: rgba(2, 6, 23, .78);
+            backdrop-filter: blur(8px);
+        }
+
+        .zone-dialog form { padding: 22px; }
+
+        .dialog-header {
+            margin-bottom: 14px;
+            padding-bottom: 14px;
+            border-bottom: 1px solid var(--borde);
+        }
+
+        .dialog-header h2 { font-size: 1.18rem; }
+
+        .dialog-actions {
+            margin-top: 19px;
+            padding-top: 15px;
+            border-top: 1px solid var(--borde);
+        }
+
+        .dialog-spacer { flex: 1; }
+        .hidden { display: none !important; }
+
+        .pac-container {
+            z-index: 10000;
+            overflow: hidden;
+            border: 1px solid var(--borde);
+            border-radius: 14px;
+            color: white;
+            background: #111827;
+            box-shadow: var(--sombra);
+            font-family: inherit;
+        }
+
+        .pac-item {
+            padding: 8px 10px;
+            border-top-color: var(--borde);
+            color: #cbd5e1;
+        }
+
+        .pac-item:hover,
+        .pac-item-selected { background: #1e293b; }
+
+        .pac-item-query { color: white; }
+
+        @media (max-width: 700px) {
+            .panel {
+                top: 10px;
+                left: 10px;
+                width: calc(100vw - 20px);
+                max-height: calc(100vh - 20px);
+                padding: 17px;
+                border-radius: 22px;
+                transform: none;
+            }
+
+            .panel.closed {
+                transform: translateY(-115%) scale(.97);
+            }
+
+            .floating-menu {
+                top: 12px;
+                left: 12px;
+            }
+
+            .two-columns { grid-template-columns: 1fr; }
+            .metric-grid { grid-template-columns: repeat(2, 1fr); }
+
+            .button-row,
+            .zones-toolbar { flex-wrap: wrap; }
+
+            .button-row button,
+            .zones-toolbar button { flex: 1 1 140px; }
+        }
+
+        @media (max-width: 390px) {
+            .metric-grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+
+<body>
+    <main id="mapa" aria-label="Mapa de rutas"></main>
+
+    <button id="botonAbrirPanel" class="floating-menu hidden" type="button" aria-label="Abrir panel">☰</button>
+
+    <aside id="panelControl" class="panel">
+        <header class="panel-header">
+            <div>
+                <p class="eyebrow">PROYECTO GPS</p>
+                <h1>Rutas seguras</h1>
+            </div>
+            <button id="botonCerrarPanel" class="icon-button" type="button" aria-label="Ocultar panel">✕</button>
+        </header>
+
+        <section class="form-section">
+            <label for="entradaOrigen">Origen</label>
+            <div class="input-row">
+                <span class="point point-a">A</span>
+                <input id="entradaOrigen" type="text" autocomplete="off" placeholder="Escribe o selecciona en el mapa">
+                <button id="botonLimpiarOrigen" class="clear-button" type="button" aria-label="Limpiar origen">×</button>
+            </div>
+
+            <label for="entradaDestino">Destino</label>
+            <div class="input-row">
+                <span class="point point-b">B</span>
+                <input id="entradaDestino" type="text" autocomplete="off" placeholder="Escribe o selecciona en el mapa">
+                <button id="botonLimpiarDestino" class="clear-button" type="button" aria-label="Limpiar destino">×</button>
+            </div>
+
+            <div class="two-columns">
+                <div>
+                    <label for="selectorVehiculo">Vehículo</label>
+                    <select id="selectorVehiculo">
+                        <option value="GASOLINE">Automóvil</option>
+                        <option value="TRUCK">Camión</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label for="entradaRendimiento">Rendimiento km/l</label>
+                    <input id="entradaRendimiento" type="number" min="1" max="100" step="0.1" value="{{ rendimiento_predeterminado }}">
+                </div>
+            </div>
+
+            <div class="button-row">
+                <button id="botonCalcular" class="primary-button" type="button">Calcular ruta</button>
+                <button id="botonLimpiarTodo" class="secondary-button" type="button">Limpiar</button>
+            </div>
+
+            <p class="map-help">También puedes hacer clic en el mapa para elegir primero el origen y después el destino.</p>
+        </section>
+
+        <section class="zones-toolbar">
+            <button id="botonAlternarZonas" class="danger-light-button" type="button">Mostrar zonas rojas</button>
+            <button id="botonAgregarZona" class="secondary-button" type="button">Agregar zona</button>
+        </section>
+
+        <div id="cajaMensaje" class="message hidden" role="status"></div>
+
+        <section id="panelResultados" class="results hidden">
+            <div class="results-title">
+                <h2>Resultado del viaje</h2>
+                <span id="insigniaAdvertenciaZona" class="warning-badge hidden">Zona roja</span>
+            </div>
+
+            <div class="metric-grid">
+                <article class="metric"><span>Distancia</span><strong id="valorDistancia">0 km</strong></article>
+                <article class="metric"><span>Duración</span><strong id="valorDuracion">0 min</strong></article>
+                <article class="metric"><span>Combustible</span><strong id="valorLitros">0 L</strong></article>
+                <article class="metric"><span>Gasolina</span><strong id="valorCostoCombustible">$0</strong></article>
+                <article class="metric"><span>Peajes</span><strong id="valorCostoPeajes">$0</strong></article>
+                <article class="metric total"><span>Total</span><strong id="valorCostoTotal">$0</strong></article>
+            </div>
+
+            <p id="descripcionRuta" class="route-description"></p>
+
+            <div id="resultadoZonasRojas" class="result-block hidden">
+                <h3>Zonas rojas detectadas</h3>
+                <ul id="listaZonasRojas"></ul>
+            </div>
+
+            <div id="resultadoPeajes" class="result-block">
+                <h3>Casetas y peajes</h3>
+                <div id="listaPeajes" class="tolls-list"></div>
+            </div>
+        </section>
+    </aside>
+
+    <dialog id="dialogoZona" class="zone-dialog">
+        <form id="formularioZona" method="dialog">
+            <input id="idZona" type="hidden">
+
+            <header class="dialog-header">
+                <div>
+                    <p class="eyebrow">ADMINISTRACIÓN</p>
+                    <h2 id="tituloDialogoZona">Nueva zona roja</h2>
+                </div>
+                <button id="botonCerrarDialogoZona" class="icon-button" type="button">✕</button>
+            </header>
+
+            <label for="nombreZona">Nombre</label>
+            <input id="nombreZona" type="text" maxlength="180" required>
+
+            <div class="two-columns">
+                <div>
+                    <label for="municipioZona">Municipio</label>
+                    <input id="municipioZona" type="text" maxlength="180">
+                </div>
+                <div>
+                    <label for="estadoZona">Estado</label>
+                    <input id="estadoZona" type="text" maxlength="180">
+                </div>
+            </div>
+
+            <label for="riesgosZona">Riesgos, separados por coma</label>
+            <input id="riesgosZona" type="text" maxlength="400" placeholder="Robo, asalto, extorsión">
+
+            <label for="descripcionZona">Descripción</label>
+            <textarea id="descripcionZona" maxlength="800" rows="3"></textarea>
+
+            <div class="two-columns">
+                <div>
+                    <label for="latitudZona">Latitud</label>
+                    <input id="latitudZona" type="number" min="-90" max="90" step="any" required>
+                </div>
+                <div>
+                    <label for="longitudZona">Longitud</label>
+                    <input id="longitudZona" type="number" min="-180" max="180" step="any" required>
+                </div>
+            </div>
+
+            <label for="radioZona">Radio en metros</label>
+            <input id="radioZona" type="number" min="50" max="50000" step="50" value="500" required>
+
+            <p id="estadoFormularioZona" class="small-text"></p>
+
+            <footer class="dialog-actions">
+                <button id="botonEliminarZona" class="danger-button hidden" type="button">Eliminar</button>
+                <span class="dialog-spacer"></span>
+                <button id="botonCancelarZona" class="secondary-button" type="button">Cancelar</button>
+                <button class="primary-button" type="submit">Guardar</button>
+            </footer>
+        </form>
+    </dialog>
+
+    <script src="{{ url_for('static', filename='js/aplicacion.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/mapa.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/zonas.js') }}"></script>
+    <script
+        src="https://maps.googleapis.com/maps/api/js?key={{ clave_api_google }}&loading=async&libraries=places,geometry&callback=iniciarMapa"
+        async
+        defer>
+    </script>
+</body>
+</html>
+
+
+
+
